@@ -1,80 +1,156 @@
+/* ==========================================================================
+   Design tokens, from the LaunchDarkly Brand Book 2026.
+
+   Grayscale: White #FFFFFF, Gray 01 #F8F8F8, Gray 02 #D1D6D9, Gray 03 #A7A9AC,
+   Gray 04 #6D6E71, Gray 05 #414042, Gray 06 #2C2C2C, LD Black #191919.
+   LD Black and Gray 01 lead every composition; the six base colors (Blue,
+   Purple, Pink, Orange, Cyan, Lime) are accents. Their light and dark
+   variants are for data visualization, which is what the --v* tokens are.
+   Type: Sora for display headlines, Söhne (Inter where Söhne isn't
+   available) for everything else.
+   ========================================================================== */
 :root {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-2: #f1f3f6;
-  --border: #dde1e7;
-  --text: #1b1f24;
-  --muted: #5f6b7a;
-  --accent: #405bff;
-  --accent-text: #ffffff;
-  --ok: #1a7f4b;
-  --ok-bg: #e3f5ea;
-  --warn: #8a5a00;
-  --warn-bg: #fff3d6;
-  --danger: #c62828;
-  --danger-bg: #fde8e8;
-  --code-bg: #f3f4f7;
-  --v0: #405bff;
-  --v1: #d9730d;
-  --v2: #9b4dca;
-  --v3: #0f8b8d;
-  --v4: #c2417a;
-  --v5: #6b7a90;
-  --radius: 8px;
+  /* Brand palette (theme-independent) */
+  --ld-black: #191919;
+  --ld-white: #ffffff;
+  --gray-01: #f8f8f8;
+  --gray-02: #d1d6d9;
+  --gray-03: #a7a9ac;
+  --gray-04: #6d6e71;
+  --gray-05: #414042;
+  --gray-06: #2c2c2c;
+  --blue: #405bff;
+  --blue-light: #7084ff;
+  --blue-dark: #2a3ba6;
+  --purple: #a34fde;
+  --purple-light: #b675e4;
+  --purple-dark: #6a3390;
+  --pink: #ff35a2;
+  --pink-light: #ee5dac;
+  --pink-dark: #c51a77;
+  --orange: #ff9d29;
+  --orange-light: #ffb660;
+  --orange-dark: #d57b10;
+  --cyan: #3dd6f5;
+  --cyan-light: #6de0f7;
+  --cyan-dark: #238ca3;
+  --lime: #ddff46;
+  --lime-light: #edff9e;
+  --lime-dark: #add300;
+  /* Brand gradient: Purple → Blue → Cyan, one of the book's approved trios. */
+  --brand-gradient: linear-gradient(90deg, var(--purple), var(--blue) 55%, var(--cyan));
+
+  /* Semantic tokens: light */
+  --bg: var(--gray-01);
+  --surface: var(--ld-white);
+  --surface-2: #f3f4f5;
+  --border: #e3e6e8;
+  --border-strong: var(--gray-02);
+  --text: var(--ld-black);
+  --muted: var(--gray-04);
+  /* Primary CTA fill is LD Blue with white text in both themes. */
+  --accent: var(--blue);
+  --accent-hover: color-mix(in srgb, var(--blue) 70%, var(--blue-dark));
+  --accent-text: var(--ld-white);
+  /* Links, focus rings, accent text: Blue on light, Blue Light on dark. */
+  --accent-ink: var(--blue);
+  --accent-soft: color-mix(in srgb, var(--blue) 9%, transparent);
+  --focus-ring: color-mix(in srgb, var(--blue) 55%, transparent);
+  /* Status: kept semantic, drawn from the brand hues, darkened for text contrast on light. */
+  --ok: #3b7a00;
+  --ok-bg: color-mix(in srgb, var(--lime) 32%, var(--ld-white));
+  --warn: #8a4f00;
+  --warn-bg: color-mix(in srgb, var(--orange) 16%, var(--ld-white));
+  --danger: var(--pink-dark);
+  --danger-bg: color-mix(in srgb, var(--pink) 10%, var(--ld-white));
+  --code-bg: #f3f4f5;
+  --shadow-card: 0 1px 2px rgb(25 25 25 / 0.04), 0 1px 1px rgb(25 25 25 / 0.03);
+  --shadow-pop: 0 12px 32px rgb(25 25 25 / 0.14), 0 2px 6px rgb(25 25 25 / 0.06);
+  /* Variation palette (data viz): the brand hues, using the dark variants where
+     the base color is too faint on white. */
+  --v0: var(--blue);
+  --v1: var(--orange-dark);
+  --v2: var(--purple);
+  --v3: var(--cyan-dark);
+  --v4: var(--pink-dark);
+  --v5: #7a9900; /* Lime, darkened past Lime Dark so it reads on white */
+  /* How much of --vc a variation chip's text keeps (the rest is --text), for contrast. */
+  --vc-ink: 72%;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-xs: 4px;
+  --pill: 999px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --sans: 'Söhne', 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --display: 'Sora Variable', Sora, var(--sans);
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
 
 /* Dark tokens. Applied when the user picks dark (data-theme="dark"), or when
-   the OS prefers dark and the user hasn't forced light. */
+   the OS prefers dark and the user hasn't forced light. Depth comes from
+   layered surfaces on LD Black, not shadows. Keep the two blocks in sync. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #0f1217;
-    --surface: #171b22;
-    --surface-2: #1e232c;
-    --border: #2c333f;
-    --text: #e6e9ee;
-    --muted: #96a1b0;
-    --accent: #7086ff;
-    --accent-text: #0b0e14;
-    --ok: #5fd39a;
-    --ok-bg: #12321f;
-    --warn: #f0c060;
-    --warn-bg: #3a2c0c;
-    --danger: #ff7b7b;
-    --danger-bg: #3a1616;
-    --code-bg: #12161c;
-    --v0: #8a9bff;
-    --v1: #f0a050;
-    --v2: #c48af0;
-    --v3: #4fc9c9;
-    --v4: #f080b0;
-    --v5: #a3afc0;
+    --bg: var(--ld-black);
+    --surface: #222222;
+    --surface-2: var(--gray-06);
+    --border: #343435;
+    --border-strong: var(--gray-05);
+    --text: #f0f0f0;
+    --muted: var(--gray-03);
+    --accent-hover: color-mix(in srgb, var(--blue) 80%, var(--blue-light));
+    --accent-ink: var(--blue-light);
+    --accent-soft: color-mix(in srgb, var(--blue-light) 14%, transparent);
+    --focus-ring: color-mix(in srgb, var(--blue-light) 70%, transparent);
+    --ok: var(--lime);
+    --ok-bg: color-mix(in srgb, var(--lime) 13%, #222222);
+    --warn: var(--orange-light);
+    --warn-bg: color-mix(in srgb, var(--orange) 15%, #222222);
+    --danger: var(--pink-light);
+    --danger-bg: color-mix(in srgb, var(--pink) 14%, #222222);
+    --code-bg: #1d1d1d;
+    --shadow-card: none;
+    --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.5), 0 0 0 1px var(--gray-05);
+    --v0: var(--blue-light);
+    --v1: var(--orange);
+    --v2: var(--purple-light);
+    --v3: var(--cyan);
+    --v4: var(--pink);
+    --v5: var(--lime);
+    --vc-ink: 100%;
     color-scheme: dark;
   }
 }
 :root[data-theme='dark'] {
-  --bg: #0f1217;
-  --surface: #171b22;
-  --surface-2: #1e232c;
-  --border: #2c333f;
-  --text: #e6e9ee;
-  --muted: #96a1b0;
-  --accent: #7086ff;
-  --accent-text: #0b0e14;
-  --ok: #5fd39a;
-  --ok-bg: #12321f;
-  --warn: #f0c060;
-  --warn-bg: #3a2c0c;
-  --danger: #ff7b7b;
-  --danger-bg: #3a1616;
-  --code-bg: #12161c;
-  --v0: #8a9bff;
-  --v1: #f0a050;
-  --v2: #c48af0;
-  --v3: #4fc9c9;
-  --v4: #f080b0;
-  --v5: #a3afc0;
+  --bg: var(--ld-black);
+  --surface: #222222;
+  --surface-2: var(--gray-06);
+  --border: #343435;
+  --border-strong: var(--gray-05);
+  --text: #f0f0f0;
+  --muted: var(--gray-03);
+  --accent-hover: color-mix(in srgb, var(--blue) 80%, var(--blue-light));
+  --accent-ink: var(--blue-light);
+  --accent-soft: color-mix(in srgb, var(--blue-light) 14%, transparent);
+  --focus-ring: color-mix(in srgb, var(--blue-light) 70%, transparent);
+  --ok: var(--lime);
+  --ok-bg: color-mix(in srgb, var(--lime) 13%, #222222);
+  --warn: var(--orange-light);
+  --warn-bg: color-mix(in srgb, var(--orange) 15%, #222222);
+  --danger: var(--pink-light);
+  --danger-bg: color-mix(in srgb, var(--pink) 14%, #222222);
+  --code-bg: #1d1d1d;
+  --shadow-card: none;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.5), 0 0 0 1px var(--gray-05);
+  --v0: var(--blue-light);
+  --v1: var(--orange);
+  --v2: var(--purple-light);
+  --v3: var(--cyan);
+  --v4: var(--pink);
+  --v5: var(--lime);
+  --vc-ink: 100%;
   color-scheme: dark;
 }
 
@@ -86,23 +162,41 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font: 14px/1.5 var(--sans);
+  font-feature-settings: 'cv11', 'ss01'; /* Inter: single-storey a, open digits */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+}
+::selection {
+  background: color-mix(in srgb, var(--blue) 28%, transparent);
 }
 
+/* Display headline: Sora (brand book: "Use Sora for all display headlines"). */
 h1 {
-  font-size: 18px;
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
   margin: 0;
 }
+/* Section heads: Söhne Kraftig / Inter semibold, per the brand book's H2–H5 rule. */
 h2 {
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   margin: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 code,
 pre {
   font-family: var(--mono);
   font-size: 12px;
+}
+a {
+  color: var(--accent-ink);
 }
 
 /* --- Layout --- */
@@ -113,15 +207,30 @@ pre {
   align-items: center;
   justify-content: space-between;
   padding: 14px 20px;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
   z-index: 10;
 }
+/* A thin brand-gradient rule under the header: the one place the gradient appears. */
+.topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--brand-gradient);
+}
 .brand {
   display: flex;
   flex-direction: column;
+  gap: 2px;
+}
+.brand .muted {
+  font-size: 12px;
 }
 .layout {
   display: grid;
@@ -182,10 +291,11 @@ pre {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 14px 16px;
+  box-shadow: var(--shadow-card);
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 .card-head {
@@ -197,7 +307,7 @@ pre {
 .subcard {
   border: 1px solid var(--border);
   background: var(--surface-2);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -233,7 +343,7 @@ pre {
   font-size: 12px;
   color: var(--warn);
   background: var(--warn-bg);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .error-text {
   margin: 0;
@@ -244,7 +354,7 @@ ul.errors {
   padding: 8px 12px 8px 28px;
   background: var(--warn-bg);
   color: var(--warn);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   font-size: 12px;
 }
 
@@ -269,39 +379,61 @@ select {
   font: inherit;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
   min-width: 0;
   width: 100%;
+  transition:
+    border-color 0.12s var(--ease),
+    box-shadow 0.12s var(--ease);
+}
+input:hover:not(:disabled):not(:focus),
+select:hover:not(:disabled):not(:focus) {
+  border-color: var(--muted);
+}
+input:focus,
+select:focus {
+  border-color: var(--accent-ink);
 }
 input[type='checkbox'] {
   width: auto;
+  accent-color: var(--accent);
 }
 input:focus-visible,
 select:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 input.narrow {
   width: 72px;
 }
+/* Buttons are pills, as in the brand's CTAs. */
 button {
   font: inherit;
+  font-weight: 500;
   color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 6px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--pill);
+  padding: 6px 14px;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color 0.12s var(--ease),
+    border-color 0.12s var(--ease),
+    color 0.12s var(--ease);
 }
 button:hover:not(:disabled) {
   border-color: var(--muted);
+  background: var(--surface-2);
+}
+button:active:not(:disabled) {
+  background: color-mix(in srgb, var(--surface-2) 70%, var(--border-strong));
 }
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 button.primary {
@@ -310,27 +442,49 @@ button.primary {
   color: var(--accent-text);
   font-weight: 600;
 }
+button.primary:hover:not(:disabled),
+button.primary:active:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
 button.danger {
   color: var(--danger);
+}
+button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
 }
 button.danger-solid {
   background: var(--danger);
   border-color: var(--danger);
-  color: #fff;
+  color: var(--surface);
   font-weight: 600;
 }
-button.link {
+button.danger-solid:hover:not(:disabled),
+button.danger-solid:active:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 85%, var(--text));
+  border-color: transparent;
+}
+button.link,
+button.link:hover:not(:disabled),
+button.link:active:not(:disabled) {
   background: none;
   border: 0;
+  border-radius: var(--radius-xs);
   padding: 2px 0;
-  color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 500;
   align-self: flex-start;
+}
+button.link:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .push-right {
   margin-left: auto;
 }
 button.icon {
-  padding: 4px 9px;
+  padding: 5px 10px;
   line-height: 1;
 }
 .theme-toggle {
@@ -369,8 +523,8 @@ button.icon.danger {
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-pop);
   color: var(--text);
   font-size: 13px;
 }
@@ -378,11 +532,13 @@ button.icon.danger {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 10px;
+  margin: 0 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
   cursor: pointer;
 }
 .ss-option.active {
-  background: var(--surface-2);
+  background: var(--accent-soft);
 }
 .ss-option.selected {
   font-weight: 600;
@@ -400,8 +556,9 @@ button.icon.danger {
 .pill {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--pill);
   font-size: 12px;
+  font-weight: 500;
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
@@ -428,7 +585,7 @@ button.icon.danger {
   align-items: center;
   gap: 4px;
   padding: 2px 4px 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--pill);
   background: var(--surface-2);
   border: 1px solid var(--border);
   max-width: 100%;
@@ -439,14 +596,21 @@ button.icon.danger {
   padding: 0 6px;
   font-size: 15px;
   line-height: 1;
+  color: var(--muted);
+}
+.chip button:hover:not(:disabled),
+.chip button:active:not(:disabled) {
+  background: none;
+  color: var(--danger);
 }
 .badge {
   display: inline-block;
   font-size: 10px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--surface-2);
   border: 1px solid var(--border);
   white-space: nowrap;
@@ -457,7 +621,9 @@ button.icon.danger {
   border-color: transparent;
 }
 .badge.evaluation {
-  color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: transparent;
 }
 .badge.visitor {
   background: var(--accent);
@@ -477,12 +643,15 @@ table {
   border-collapse: collapse;
   width: 100%;
 }
+/* Column heads use the brand's uppercase eyebrow style. */
 th {
   text-align: left;
   font-weight: 600;
-  font-size: 12px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--muted);
-  padding: 4px 6px;
+  padding: 6px 6px;
   border-bottom: 1px solid var(--border);
   vertical-align: bottom;
 }
@@ -529,7 +698,7 @@ table.rates td:nth-child(2) {
 /* --- Live stats: one block per flag, summary always shown, table on expand --- */
 .stats-flag {
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   padding: 8px 12px 10px;
   display: flex;
   flex-direction: column;
@@ -546,11 +715,18 @@ button.stats-flag-head {
   text-align: left;
   white-space: normal;
 }
+button.stats-flag-head:hover:not(:disabled),
+button.stats-flag-head:active:not(:disabled) {
+  background: none;
+}
+button.stats-flag-head:hover .stats-flag-key {
+  color: var(--accent-ink);
+}
 .stats-flag-head .caret {
   flex-shrink: 0;
   width: 10px;
   color: var(--muted);
-  transition: transform 0.15s;
+  transition: transform 0.15s var(--ease);
 }
 .stats-flag.open .caret {
   transform: rotate(90deg);
@@ -570,10 +746,11 @@ button.stats-flag-head {
 }
 .split-bar {
   display: flex;
-  height: 6px;
-  border-radius: 999px;
+  gap: 2px;
+  height: 8px;
+  border-radius: var(--pill);
   overflow: hidden;
-  background: var(--border);
+  background: var(--surface-2);
 }
 .split-bar span {
   background: var(--vc);
@@ -603,7 +780,7 @@ button.stats-flag-head {
   font-size: 11px;
   font-weight: 600;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .gap.ok {
   color: var(--ok);
@@ -649,15 +826,16 @@ pre.json {
   padding: 10px;
   background: var(--code-bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   overflow: auto;
   max-height: 420px;
   white-space: pre;
 }
 details summary {
   cursor: pointer;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: 12px;
+  font-weight: 500;
   margin-bottom: 6px;
 }
 .filters {
@@ -681,7 +859,7 @@ details summary {
   max-height: 70vh;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .log-row {
   border-bottom: 1px solid var(--border);
@@ -707,6 +885,12 @@ details summary {
   border-radius: 0;
   padding: 6px 10px;
   white-space: normal;
+  font-weight: 400;
+}
+/* A translucent hover keeps the error/warn row tint underneath. */
+.log-head:hover:not(:disabled),
+.log-head:active:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 .log-time {
   font-family: var(--mono);
@@ -743,10 +927,10 @@ details summary {
   align-items: center;
   gap: 6px;
   padding: 1px 8px 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--pill);
   font-size: 12px;
   font-weight: 600;
-  color: var(--vc);
+  color: color-mix(in srgb, var(--vc) var(--vc-ink), var(--text));
   background: color-mix(in srgb, var(--vc) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--vc) 35%, transparent);
 }
@@ -756,7 +940,7 @@ details summary {
   min-width: 16px;
   height: 16px;
   padding: 0 3px;
-  border-radius: 999px;
+  border-radius: var(--pill);
   font-size: 10px;
   background: var(--vc);
   color: var(--surface);
@@ -781,7 +965,7 @@ details summary {
   align-items: center;
   gap: 3px;
   padding: 1px 7px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-family: var(--mono);
   font-size: 11px;
   border: 1px solid var(--border);

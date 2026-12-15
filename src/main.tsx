@@ -1,6 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+// Brand fonts (LD Brand Book 2026): Sora for display, Inter standing in for the licensed Söhne.
+import '@fontsource-variable/inter';
+import '@fontsource-variable/sora';
 import './index.css';
 import { installNetworkLog } from './sim/networkLog';
 
