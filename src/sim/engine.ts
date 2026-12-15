@@ -109,6 +109,7 @@ export class SimulationRunner {
       details: { ...cfg, api: undefined },
     });
     const tel = telemetry().startRun({
+      startedAt: Date.now(),
       flagKeys,
       eventKeys,
       contextKinds: cfg.contextKinds.map((k) => k.kind),
@@ -256,10 +257,11 @@ export class SimulationRunner {
         await client.flush().catch(() => undefined);
         await client.close().catch(() => undefined);
       }
-      stats.endedAt = Date.now();
+      const endedAt = Date.now();
+      stats.endedAt = endedAt;
       emit();
       logStore.add({ category: 'run', level: endLevel, title: endMessage, summary: `${stats.contexts} contexts sent` });
-      tel.end({ outcome, message: endMessage, contexts: stats.contexts, errors: stats.errors, error: failure });
+      tel.end({ endedAt, outcome, message: endMessage, contexts: stats.contexts, errors: stats.errors, error: failure });
       this.finished = true;
       this.cb.onStatus('idle', endLevel === 'error' ? endMessage : undefined);
     }

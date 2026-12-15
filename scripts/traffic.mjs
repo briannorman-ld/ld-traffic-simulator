@@ -62,13 +62,9 @@ async function visit(n) {
   const page = await context.newPage();
   try {
     await context.addInitScript((d) => localStorage.setItem('lts:draft', JSON.stringify(d)), draft);
-    // Observability loads in its own chunk after the page. A run started before it's ready isn't
-    // reported, so wait for the plugin's first request to its backend.
-    const observabilityReady = page
-      .waitForResponse((r) => r.url().includes('observability.app.launchdarkly.com'), { timeout: 30_000 })
-      .catch(() => console.log(`user ${n}: observability never loaded; this run won't be reported`));
+    // Clicking Start right away is fine: a run started before observability loads is buffered and
+    // reported once it does (src/telemetry.ts). The linger below covers the export.
     await page.goto(opt.url, { waitUntil: 'load' });
-    await observabilityReady;
     const start = page.getByRole('button', { name: 'Start', exact: true });
     await start.click({ timeout: 20_000 });
     // The run ends when the Start button comes back (it reads "Starting…", then Stop, meanwhile).

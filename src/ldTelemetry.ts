@@ -50,7 +50,11 @@ export function createLdTelemetry(client: LDClient): Telemetry {
       };
       // Ended by end(), possibly many minutes later; visitor spans are parented to it explicitly
       // because the run loop is async and the browser context manager doesn't follow awaits.
-      const runSpan: Span = LDObserve.startManualSpan('simulation.run', { attributes: runAttrs }, (span) => span);
+      const runSpan: Span = LDObserve.startManualSpan(
+        'simulation.run',
+        { startTime: run.startedAt, attributes: runAttrs },
+        (span) => span,
+      );
       const runContext = trace.setSpan(context.active(), runSpan);
 
       // recordLog/recordError start their own trace whatever the active context, so logs and errors
@@ -138,7 +142,7 @@ export function createLdTelemetry(client: LDClient): Telemetry {
             { ...runAttrs, ...endAttrs },
           );
           LDObserve.recordIncr({ name: 'simulation.runs', attributes: { outcome: result.outcome } });
-          runSpan.end();
+          runSpan.end(result.endedAt);
           client.track('simulation-run-ended', { runId, outcome: result.outcome, contexts: result.contexts }, result.contexts);
         },
       };

@@ -4,7 +4,7 @@ import SessionReplay, { LDRecord } from '@launchdarkly/session-replay';
 import { FLAG_FALLBACKS, FLAG_KEYS, flag, setFlagValues } from './flags';
 import { createLdTelemetry } from './ldTelemetry';
 import { excludeFromNetworkLog } from './sim/networkLog';
-import { setTelemetry } from './telemetry';
+import { setTelemetry, telemetryUnavailable } from './telemetry';
 
 /**
  * Observability for the simulator itself (traces, errors, logs, web vitals, session replay), sent
@@ -18,7 +18,7 @@ import { setTelemetry } from './telemetry';
  */
 export function startObservability() {
   const clientSideId = import.meta.env.VITE_LD_CLIENT_SIDE_ID?.trim();
-  if (!clientSideId) return;
+  if (!clientSideId) return telemetryUnavailable();
 
   // Keep this client's own requests, and the telemetry uploads, out of the in-app event log.
   excludeFromNetworkLog(

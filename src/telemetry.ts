@@ -4,10 +4,15 @@
  * requests), so without this a run would leave almost no trace.
  *
  * This module has no dependencies, so the engine and its tests never load the observability
- * plugin. Until observability.ts loads and calls setTelemetry(), every call is a no-op.
+ * plugin. The plugin loads in its own chunk after the page, so until observability.ts calls
+ * setTelemetry() every call is buffered, then replayed in order. A run started in the first second
+ * is still reported, with its real start time. If observability is off or fails to load,
+ * telemetryUnavailable() drops the buffer and every later call is a no-op.
  */
 
 export interface RunInfo {
+  /** Epoch ms. */
+  startedAt: number;
   flagKeys: string[];
   eventKeys: string[];
   contextKinds: string[];
@@ -43,6 +48,8 @@ export interface Conversion {
 export type RunOutcome = 'completed' | 'stopped' | 'time-limit' | 'failed';
 
 export interface RunEnd {
+  /** Epoch ms. */
+  endedAt: number;
   outcome: RunOutcome;
   message: string;
   contexts: number;
@@ -67,7 +74,62 @@ export interface Telemetry {
 const noopRun: RunTelemetry = { visitor() {}, identifyFailed() {}, end() {} };
 const noop: Telemetry = { startRun: () => noopRun, sdkLog() {}, reportError() {} };
 
-let current: Telemetry = noop;
+/** Most visitors kept per buffered run; later ones are dropped. Their run's end still counts them. */
+export const MAX_BUFFERED_VISITORS = 1000;
+
+type Call = (t: Telemetry) => void;
+
+/**
+ * Stands in until the real telemetry is set. Calls queue in order. A run started here returns a
+ * handle that queues its own calls, and forwards straight to the real run once it has been
+ * replayed, so a run that spans the moment observability loads is reported whole.
+ */
+function createBuffer() {
+  let queue: Call[] = [];
+
+  const buffer: Telemetry = {
+    startRun(run) {
+      let real: RunTelemetry | undefined;
+      let visitors = 0;
+      // Until replayed, the run's calls join the shared queue, so they keep their order with logs,
+      // caught errors and other runs. The run's own start is queued first, so real is set by then.
+      const call = (fn: (r: RunTelemetry) => void) => (real ? fn(real) : queue.push(() => fn(real!)));
+      queue.push((t) => {
+        real = t.startRun(run);
+      });
+      return {
+        visitor(v) {
+          if (!real && ++visitors > MAX_BUFFERED_VISITORS) return;
+          call((r) => r.visitor(v));
+        },
+        identifyFailed(n, status, error) {
+          call((r) => r.identifyFailed(n, status, error));
+        },
+        end(result) {
+          call((r) => r.end(result));
+        },
+      };
+    },
+    sdkLog(level, message) {
+      queue.push((t) => t.sdkLog(level, message));
+    },
+    reportError(error, where) {
+      queue.push((t) => t.reportError(error, where));
+    },
+  };
+
+  /** Replays everything queued into t (or drops it, for the no-op) and stops queueing. */
+  const drain = (t: Telemetry) => {
+    const calls = queue;
+    queue = [];
+    for (const c of calls) c(t);
+  };
+
+  return { buffer, drain };
+}
+
+let pending = createBuffer();
+let current: Telemetry = pending.buffer;
 
 export function telemetry(): Telemetry {
   return current;
@@ -75,4 +137,16 @@ export function telemetry(): Telemetry {
 
 export function setTelemetry(t: Telemetry) {
   current = t;
+  pending.drain(t);
+}
+
+/** Observability is off or failed to load: drop what was buffered and stop buffering. */
+export function telemetryUnavailable() {
+  setTelemetry(noop);
+}
+
+/** Back to buffering, as at page load. For tests. */
+export function resetTelemetry() {
+  pending = createBuffer();
+  current = pending.buffer;
 }

@@ -275,13 +275,18 @@ Error groups have a state, and Errors alerts count only open groups:
   step 2, though LD holds 55 run-started events; the cause isn't pinned down. Per session works, and
   with one session per visit it answers the same question.
 - **Dashboard tags are off for this account** (a feature flag on LD's side), so the dashboard has none.
-- **Runs started before observability loads aren't reported.** The plugin loads in its own chunk
-  (about 760 KB) after the page. Until it's ready, the app's telemetry is a placeholder that does
-  nothing, so a run started in the first second or so sends no trace, metric, log or error: only
-  console output the plugin captures once it loads. The traffic script clicked Start at once, which
-  is why LD counted 47 completed runs where the script finished about 55, and why the first alert
-  test sent nothing. The script now waits for the plugin's first request before it starts a run.
-  The app itself still has the gap for anyone who starts a run that quickly.
+- **Runs started before observability loaded weren't reported (fixed).** The plugin loads in its
+  own chunk (about 760 KB) after the page, and until then the app's telemetry was a placeholder that
+  did nothing. A run started in the first second or so took that placeholder for its whole life, so
+  it sent no trace, metric, log or error: only console output the plugin captured once it loaded.
+  The traffic script clicked Start at once, which is why LD counted 47 completed runs where the
+  script finished about 55, and why the first alert test sent nothing. The placeholder now buffers
+  every call and replays it in order once the plugin loads (`src/telemetry.ts`); a run that spans
+  the load forwards straight through after the replay. Verified by holding the chunk back 6 s: a
+  run that finished in under a second still arrived with its run span and both visitor spans at
+  their real times, its metrics and its logs. Logs carry the time they were sent, not the run's
+  (the plugin's log call takes no timestamp). If observability is off or fails to load, the buffer
+  is dropped.
 
 ### Alerts verified on the live site (Production, version `d077325`)
 

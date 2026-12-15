@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultConfig, defaultFlag } from '../storage';
 import type { RunStats, RunStatus, SimConfig } from '../types';
 import { resetFlags, setFlagValues } from '../flags';
-import { setTelemetry, type RunEnd, type VisitorInfo } from '../telemetry';
+import { resetTelemetry, setTelemetry, type RunEnd, type RunInfo, type VisitorInfo } from '../telemetry';
 import { logStore } from './logStore';
 import { SimulationRunner } from './engine';
 
@@ -167,8 +167,10 @@ describe('SimulationRunner shutdown', () => {
 });
 
 describe('SimulationRunner telemetry', () => {
-  const record = () => {
-    const calls = { runs: [] as unknown[], visitors: [] as VisitorInfo[], ends: [] as RunEnd[] };
+  /** Sets a recording telemetry. reset: first drop runs left in the pre-load buffer by earlier tests. */
+  const record = (reset = true) => {
+    const calls = { runs: [] as RunInfo[], visitors: [] as VisitorInfo[], ends: [] as RunEnd[] };
+    if (reset) resetTelemetry();
     setTelemetry({
       startRun: (run) => {
         calls.runs.push(run);
@@ -189,6 +191,18 @@ describe('SimulationRunner telemetry', () => {
     expect(calls.visitors[0].flags).toEqual([{ flagKey: 'a', variationIndex: 0, label: 'A' }]);
     expect(calls.visitors[0].conversions).toEqual([{ eventKey: 'buy', flagKey: 'a', variationIndex: 0, count: 1 }]);
     expect(calls.ends).toEqual([expect.objectContaining({ outcome: 'completed', contexts: 2, errors: 0 })]);
+  });
+
+  it('reports a run that ended before observability loaded, with its real times', async () => {
+    resetTelemetry();
+    const before = Date.now();
+    await new SimulationRunner(config({ maxContexts: 1, flags: [flag] }), { onStatus: () => {}, onStats: () => {} }).run();
+    const calls = record(false);
+    expect(calls.runs).toHaveLength(1);
+    expect(calls.runs[0].startedAt).toBeGreaterThanOrEqual(before);
+    expect(calls.visitors.map((v) => v.number)).toEqual([1]);
+    expect(calls.ends).toEqual([expect.objectContaining({ outcome: 'completed', contexts: 1 })]);
+    expect(calls.ends[0].endedAt).toBeGreaterThanOrEqual(calls.runs[0].startedAt);
   });
 
   it('reports a failed run with its error', async () => {
