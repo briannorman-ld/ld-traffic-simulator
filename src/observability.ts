@@ -1,7 +1,9 @@
 import { createClient } from '@launchdarkly/js-client-sdk';
 import Observability from '@launchdarkly/observability';
 import SessionReplay from '@launchdarkly/session-replay';
+import { createLdTelemetry } from './ldTelemetry';
 import { excludeFromNetworkLog } from './sim/networkLog';
+import { setTelemetry } from './telemetry';
 
 /**
  * Observability for the simulator itself (traces, errors, logs, web vitals, session replay), sent
@@ -49,4 +51,6 @@ export function startObservability() {
     },
   );
   void client.start();
+  // From here on, simulation runs report spans, logs, errors and metrics (see ldTelemetry.ts).
+  setTelemetry(createLdTelemetry(client));
 }

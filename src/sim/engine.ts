@@ -4,6 +4,7 @@ import { buildContext, describeContext } from './contextBuilder';
 import { rollEvents } from './conversions';
 import { logStore } from './logStore';
 import { setLoggedFlagKeys } from './networkLog';
+import { telemetry, type Conversion, type RunOutcome, type VisitorFlag } from '../telemetry';
 
 /** Runs without a "stop after" count end on their own after this long. */
 export const DEFAULT_MAX_RUN_MINUTES = 30;
@@ -14,8 +15,14 @@ export interface RunnerCallbacks {
 }
 
 const sdkLogger: LDLogger = {
-  error: (...args) => logStore.add({ category: 'sdk', level: 'error', title: args.join(' ') }),
-  warn: (...args) => logStore.add({ category: 'sdk', level: 'warn', title: args.join(' ') }),
+  error: (...args) => {
+    logStore.add({ category: 'sdk', level: 'error', title: args.join(' ') });
+    telemetry().sdkLog('error', args.join(' '));
+  },
+  warn: (...args) => {
+    logStore.add({ category: 'sdk', level: 'warn', title: args.join(' ') });
+    telemetry().sdkLog('warn', args.join(' '));
+  },
   info: () => {},
   debug: () => {},
 };
@@ -96,6 +103,15 @@ export class SimulationRunner {
       }`,
       details: { ...cfg, api: undefined },
     });
+    const tel = telemetry().startRun({
+      flagKeys,
+      eventKeys,
+      contextKinds: cfg.contextKinds.map((k) => k.kind),
+      intervalMs: cfg.intervalMs,
+      maxContexts: cfg.maxContexts,
+    });
+    let outcome: RunOutcome = 'stopped';
+    let failure: unknown;
 
     let client: LDClient | null = null;
     let endMessage = 'Run stopped';
@@ -107,6 +123,7 @@ export class SimulationRunner {
 
     try {
       let context = buildContext(cfg.contextKinds);
+      let visitStartedAt = Date.now();
       client = createClient(cfg.clientSideId.trim(), context, {
         streaming: false,
         withReasons: true,
@@ -120,19 +137,24 @@ export class SimulationRunner {
         throw new Error(`SDK failed to initialize: ${init.error.message}${hint}`);
       }
       if (init.status === 'timeout') throw new Error('SDK initialization timed out after 10s');
+      let identifyMs = Date.now() - visitStartedAt;
       this.cb.onStatus('running');
 
       let first = true;
       while (!this.stopRequested) {
         if (deadline !== null && Date.now() >= deadline) {
           endMessage = `Run stopped after ${DEFAULT_MAX_RUN_MINUTES} minutes (no "stop after" count set)`;
+          outcome = 'time-limit';
           break;
         }
         if (!first) {
           context = buildContext(cfg.contextKinds);
+          visitStartedAt = Date.now();
           const result = await client.identify(context, { sheddable: false });
+          identifyMs = Date.now() - visitStartedAt;
           if (result.status !== 'completed') {
             stats.errors++;
+            tel.identifyFailed(stats.contexts + 1, result.status, result.status === 'error' ? result.error : undefined);
             emit();
             logStore.add({
               category: 'visitor',
@@ -149,6 +171,7 @@ export class SimulationRunner {
         const evaluations: Record<string, unknown> = {};
         const visitFlags: VisitFlag[] = [];
         const converted: Record<string, number> = {}; // event key -> times tracked
+        const conversions: Conversion[] = [];
         for (const flag of flags) {
           const detail = client.variationDetail(flag.key, null);
           if (detail.reason?.kind === 'ERROR' && detail.reason.errorKind === 'FLAG_NOT_FOUND') {
@@ -183,12 +206,21 @@ export class SimulationRunner {
             bucket.conversions[key] = (bucket.conversions[key] ?? 0) + 1;
             bucket.occurrences[key] = (bucket.occurrences[key] ?? 0) + count;
             converted[key] = count;
+            conversions.push({ eventKey: key, flagKey: flag.key, variationIndex: idx, count });
           }
         }
         await client.flush();
 
         stats.contexts++;
         emit();
+        tel.visitor({
+          number: stats.contexts,
+          startedAt: visitStartedAt,
+          endedAt: Date.now(),
+          identifyMs,
+          flags: visitFlags.map(({ flagKey, variationIndex, label }): VisitorFlag => ({ flagKey, variationIndex, label })),
+          conversions,
+        });
         logStore.add({
           category: 'visitor',
           level: visitFlags.every((f) => f.configured) ? 'info' : 'warn',
@@ -203,6 +235,7 @@ export class SimulationRunner {
 
         if (cfg.maxContexts !== null && stats.contexts >= cfg.maxContexts) {
           endMessage = `Run finished after ${stats.contexts} contexts`;
+          outcome = 'completed';
           break;
         }
         if (!this.stopRequested) await pause();
@@ -211,6 +244,8 @@ export class SimulationRunner {
       endLevel = 'error';
       endMessage = err instanceof Error ? err.message : String(err);
       stats.errors++;
+      outcome = 'failed';
+      failure = err;
     } finally {
       if (client) {
         await client.flush().catch(() => undefined);
@@ -219,6 +254,7 @@ export class SimulationRunner {
       stats.endedAt = Date.now();
       emit();
       logStore.add({ category: 'run', level: endLevel, title: endMessage, summary: `${stats.contexts} contexts sent` });
+      tel.end({ outcome, message: endMessage, contexts: stats.contexts, errors: stats.errors, error: failure });
       this.finished = true;
       this.cb.onStatus('idle', endLevel === 'error' ? endMessage : undefined);
     }

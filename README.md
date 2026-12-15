@@ -52,6 +52,10 @@ For each visitor, one at a time, using the official browser SDK (`@launchdarkly/
   (`highlight-block`) and its last-4 badge is masked (`highlight-mask`). Network spans keep timing
   and status but no headers or bodies, so the API token isn't sent. These requests don't show in
   the event log.
+  Each simulation run is also reported as a `simulation.run` trace with a span per visitor, plus
+  run logs, an error group when a run fails, `simulation.*` metrics and `simulation-run-*` track
+  events ([src/ldTelemetry.ts](src/ldTelemetry.ts)). The plugin never records the SDK traffic
+  itself. [docs/observability-notes.md](docs/observability-notes.md) explains what each piece adds.
 - **Event log**: every request the SDK makes (evaluations with the decoded context, event
   batches, diagnostics) and every REST API call, plus one summary row per visitor. Kept in memory
   only, last 1,000 entries.
