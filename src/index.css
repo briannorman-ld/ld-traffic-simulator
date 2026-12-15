@@ -388,6 +388,19 @@ select {
     border-color 0.12s var(--ease),
     box-shadow 0.12s var(--ease);
 }
+/* Draw the arrow ourselves so it sits inside the padding instead of against the border. */
+select {
+  appearance: none;
+  padding-right: 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
 input:hover:not(:disabled):not(:focus),
 select:hover:not(:disabled):not(:focus) {
   border-color: var(--muted);
