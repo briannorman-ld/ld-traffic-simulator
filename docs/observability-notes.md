@@ -23,6 +23,39 @@ from this.
 The thread through all of it: one SDK and one project hold the flags, the replays, the telemetry,
 the alerts and the release decisions, so each piece builds on the data the others already send.
 
+## What's not covered yet
+
+This covers everything a browser-only app can send, but a few pieces are still missing.
+
+**Not done, and worth doing next:**
+- **Connect GitHub to LaunchDarkly.** Vega's investigations couldn't read the repo, so they
+  worked from telemetry alone. Error frames also have no link to the source on GitHub.
+- **Fix the source file URL.** Production frames show `…github.io/src/…` instead of
+  `…github.io/ld-traffic-simulator/src/…` (Step 5). The file, line and code are right.
+- **Tune alert thresholds on real traffic.** They were set from a few demo runs: errors and failed
+  runs fire above 0, and slow visitors above 1 s at P95.
+- **Run an experiment.** The guarded rollout used the built-in error metric. The
+  `simulation-run-started` and `simulation-run-ended` events could drive an experiment metric, but
+  nobody has tried that.
+
+**Limits we found but didn't work around:**
+- Errors aren't linked to flag evaluations by trace, so the flag filter on errors finds nothing.
+  The link that works is the user's context key (Step 3).
+- The funnel works per session but not per user. The cause isn't known (Step 4).
+- Logs from runs that started before the plugin loaded carry the time they were sent, not the run's.
+- If a tab closes mid-run, the run span is lost. Visitor spans, logs and metrics already sent are kept.
+- A reload continues the same session, so the session's version and settings stay as they were
+  when it began.
+- Only the API token field is kept out of click events. Other click text is recorded even where
+  replay masks it.
+
+**Doesn't apply to this app:**
+- **Backend tracing.** The app has no server, so traces aren't followed into a backend
+  (`tracingOrigins` is off). An app with an API would add LD's server-side observability SDK and
+  turn on `tracingOrigins`, so one trace runs from the click to the database.
+- **Page views.** This is a single page with no routes, so there are none to track. An app with a
+  router would track a page view on each route change.
+
 ## Step 0: Baseline install (plugins on an LD client)
 
 **What we did.** Added `@launchdarkly/observability` and `@launchdarkly/session-replay` as
