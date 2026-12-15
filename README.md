@@ -55,7 +55,10 @@ For each visitor, one at a time, using the official browser SDK (`@launchdarkly/
   Each simulation run is also reported as a `simulation.run` trace with a span per visitor, plus
   run logs, an error group when a run fails, `simulation.*` metrics and `simulation-run-*` track
   events ([src/ldTelemetry.ts](src/ldTelemetry.ts)). The plugin never records the SDK traffic
-  itself. [docs/observability-notes.md](docs/observability-notes.md) explains what each piece adds.
+  itself. The deploy uploads each build's source maps to LaunchDarkly, so Production stack traces
+  show the original files, and then removes the maps from the site. This needs an LD access token
+  in the `LD_ACCESS_TOKEN` Actions secret; without it, the deploy skips the upload.
+  [docs/observability-notes.md](docs/observability-notes.md) explains what each piece adds.
 - **Flags on this app** ([src/flags.ts](src/flags.ts)), in the same `traffic-simulator` project:
   kill switches for session replay (`kill-session-replay`) and the REST API (`kill-rest-api`),
   run guardrails (`sim-min-interval-ms`, `sim-max-run-minutes`), and a release flag for the

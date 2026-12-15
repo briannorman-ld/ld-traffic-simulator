@@ -8,6 +8,21 @@ from this.
 - **LD project:** `traffic-simulator`. `npm run dev` → **Test**, deployed site → **Production**.
 - **Service name:** `ld-traffic-simulator`. Version: short commit SHA (`dev` locally).
 
+## Summary: what each piece adds
+
+| Piece | Effort | What it adds |
+|---|---|---|
+| **Plugins on an LD client** (Step 0) | One file, no other code changes | Session replay, page-load and network traces, web vitals, uncaught errors grouped and linked to their replay, console logs, click analytics. All keyed by the LD context, in the LD project you already use for flags |
+| **Knowing what's automatic** (Step 1) | None | Where the gaps are: LD's own SDK traffic is skipped, handled errors aren't reported, click text ignores replay masking. Rage clicks are found from the replay alone |
+| **App instrumentation** (Step 2) | About 150 lines behind a small interface | The app's own work as traces, logs, metrics, handled errors and session properties. "What was the app doing when this broke?" is answered next to the replay |
+| **Flags on the app** (Step 3) | Five flags and an error boundary | Kill switches and live limits without a deploy. A guarded rollout caught a bad release and rolled it back by itself in about 7 minutes, using only the error data the plugin already sends |
+| **Dashboard, alerts, funnel, triage, Vega** (Step 4) | Set up in LD, no app code | One health dashboard; emails on errors, failed runs, slow visitors and rage clicks; a funnel from the SDK's own events; error states that make a regression reopen a group; Vega diagnosing each firing within a minute |
+| **Early-run buffer** (Step 4 fix) | One module and its tests | Nothing is lost while the plugin loads: calls made before it arrives are replayed in order with their real times |
+| **Source maps** (Step 5) | One build setting and one deploy step | Production errors show file, line and code instead of a minified column, and the maps stay private |
+
+The thread through all of it: one SDK and one project hold the flags, the replays, the telemetry,
+the alerts and the release decisions, so each piece builds on the data the others already send.
+
 ## Step 0: Baseline install (plugins on an LD client)
 
 **What we did.** Added `@launchdarkly/observability` and `@launchdarkly/session-replay` as
@@ -316,3 +331,40 @@ didn't silence the next. Failed simulation runs still covers bad keys.
 - **Vega can't read the repo yet.** Both investigations said the repository wasn't available in
   their workspace, so they worked from stack frames and telemetry only. Connecting GitHub to LD would
   let them read the code and line firings up with commits.
+
+## Step 5: Readable Production stack traces (source maps)
+
+**What we did.** The production build now writes source maps (`build.sourcemap: 'hidden'` in
+[vite.config.ts](../vite.config.ts), so the bundles don't point to them). The deploy workflow
+([.github/workflows/deploy.yml](../.github/workflows/deploy.yml)) uploads them to LaunchDarkly with
+`ldcli sourcemaps upload`, then deletes every `.map` file before publishing, so they never go public.
+- **Version:** `--app-version` is the short commit SHA, the same version the plugin reports, so each
+  error is matched to the maps of the build it came from.
+- **Base path:** `--base-path ld-traffic-simulator` is the site's path on GitHub Pages. ldcli stores
+  each file under the version, then the base path, then its path inside `dist`. That matches the
+  bundle URLs in the stack frames (`/ld-traffic-simulator/assets/index-….js`).
+- **ldcli:** version 3.16.0 from its GitHub release, sha256-checked before it runs (`npx` doesn't
+  work: the npm package only downloads the binary in a postinstall step).
+- **Token:** an LD API access token with write access, stored as the `LD_ACCESS_TOKEN` Actions
+  secret. Without it the step logs a warning and skips, and the deploy still goes out.
+
+**Verified on the live site (Production, version `5a65161`):**
+
+| Check | Result |
+|---|---|
+| Upload | Checksum OK; both bundles (`index`, `observability`) and their maps uploaded |
+| Maps not public | `assets/index-TSfxp8dQ.js.map` returns 404; the bundle has no `sourceMappingURL` comment |
+| Error before (raw stack the browser sent) | `Tl.run` at `assets/index-TSfxp8dQ.js:9:221014` |
+| Error in LD | `src/sim/engine.ts:184:22`, with the line that threw and three lines either side |
+
+**What this adds:** a Production error reads like a dev one: file, line and the code around it,
+instead of a column in a minified bundle. Vega's earlier investigation said it couldn't read
+the minified frame; it now gets the real file and line too.
+
+**Findings:**
+- **The source file shows a slightly odd URL.** LD shows `https://briannorman-ld.github.io/src/sim/engine.ts`
+  (without `/ld-traffic-simulator`). The maps list sources as relative paths
+  (`../../src/sim/engine.ts`), and LD resolves them against the bundle's URL. The file, line and
+  code are right; only that displayed URL is off.
+- **Maps upload per deploy.** Each version needs its own maps. An error from a tab still running an
+  older build resolves only if that build's maps were uploaded too.
