@@ -41,8 +41,10 @@ export function startObservability() {
           // Timing and status only: no headers or bodies, so the REST API token never leaves.
           networkRecording: { enabled: true, recordHeadersAndBody: false },
         }),
-        // Strict masks all inputs and text, including the API token field.
-        new SessionReplay({ ...common, privacySetting: 'strict' }),
+        // Default records real text, masking only text that looks like PII (emails, phone numbers…)
+        // and password inputs. The API token field is also blocked outright (highlight-block in
+        // ApiSection.tsx); add highlight-mask / highlight-block to anything else sensitive.
+        new SessionReplay({ ...common, privacySetting: 'default' }),
       ],
     },
   );

@@ -47,9 +47,11 @@ For each visitor, one at a time, using the official browser SDK (`@launchdarkly/
   with the `@launchdarkly/observability` and `@launchdarkly/session-replay` plugins
   ([src/observability.ts](src/observability.ts)). It never goes to the project you simulate against.
   `npm run dev` reports to that project's Test environment (`.env.development`), builds to Production
-  (`.env.production`), and an empty `VITE_LD_CLIENT_SIDE_ID` turns it off. Replay uses strict privacy
-  (all inputs and text masked). Network spans keep timing and status but no headers or bodies, so the
-  API token isn't sent. These requests don't show in the event log.
+  (`.env.production`), and an empty `VITE_LD_CLIENT_SIDE_ID` turns it off. Replay records real
+  text, masking only PII-like text and password fields; the API token field is never recorded
+  (`highlight-block`) and its last-4 badge is masked (`highlight-mask`). Network spans keep timing
+  and status but no headers or bodies, so the API token isn't sent. These requests don't show in
+  the event log.
 - **Event log**: every request the SDK makes (evaluations with the decoded context, event
   batches, diagnostics) and every REST API call, plus one summary row per visitor. Kept in memory
   only, last 1,000 entries.

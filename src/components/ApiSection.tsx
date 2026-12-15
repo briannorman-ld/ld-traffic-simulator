@@ -47,8 +47,10 @@ export function ApiSection({ api, catalog, clientSideId, onChange, onClientSideI
         <div className="row">
           <label className="grow">
             API access token (optional)
+            {/* highlight-block: session replay never records this field, not even masked. */}
             <input
               type="password"
+              className="highlight-block"
               autoComplete="off"
               spellCheck={false}
               placeholder="api-…"
@@ -68,7 +70,8 @@ export function ApiSection({ api, catalog, clientSideId, onChange, onClientSideI
         </div>
       ) : (
         <div className="row">
-          <span className="pill ok">{token ? `Token saved (encrypted) · …${token.slice(-4)}` : 'Decrypting token…'}</span>
+          {/* highlight-mask: replay shows scrambled text instead of the last 4 token characters. */}
+          <span className="pill ok highlight-mask">{token ? `Token saved (encrypted) · …${token.slice(-4)}` : 'Decrypting token…'}</span>
           <button type="button" onClick={() => setReplacing(true)}>
             Replace
           </button>
