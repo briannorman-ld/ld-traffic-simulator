@@ -995,3 +995,11 @@ details summary {
   align-self: flex-end !important;
   font-size: 12px;
 }
+
+/* Run summary card (run-summary-card flag) */
+.run-summary-leaders {
+  margin: 0;
+  padding-left: 1.2em;
+  display: grid;
+  gap: 4px;
+}

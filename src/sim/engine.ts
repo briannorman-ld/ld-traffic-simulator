@@ -4,10 +4,9 @@ import { buildContext, describeContext } from './contextBuilder';
 import { rollEvents } from './conversions';
 import { logStore } from './logStore';
 import { setLoggedFlagKeys } from './networkLog';
+import { flag } from '../flags';
 import { telemetry, type Conversion, type RunOutcome, type VisitorFlag } from '../telemetry';
 
-/** Runs without a "stop after" count end on their own after this long. */
-export const DEFAULT_MAX_RUN_MINUTES = 30;
 
 export interface RunnerCallbacks {
   onStatus(status: RunStatus, message?: string): void;
@@ -92,14 +91,20 @@ export class SimulationRunner {
     const emit = () => this.cb.onStats(structuredClone(stats));
     emit();
 
+    // Guardrail flags, read once per run: a floor on the interval, and the limit for runs with no
+    // "stop after" count (a run without a count stops on its own after this long).
+    const minIntervalMs = flag('sim-min-interval-ms');
+    const intervalMs = Math.max(cfg.intervalMs, minIntervalMs);
+    const maxRunMinutes = flag('sim-max-run-minutes');
+
     setLoggedFlagKeys(flagKeys);
     this.cb.onStatus('starting');
     logStore.add({
       category: 'run',
       level: 'info',
       title: 'Run started',
-      summary: `${flagKeys.join(', ')} · ${eventKeys.join(', ')} · every ${cfg.intervalMs} ms · ${
-        cfg.maxContexts ? `stop after ${cfg.maxContexts}` : `stop after ${DEFAULT_MAX_RUN_MINUTES} min`
+      summary: `${flagKeys.join(', ')} · ${eventKeys.join(', ')} · every ${intervalMs} ms${intervalMs > cfg.intervalMs ? ` (raised from ${cfg.intervalMs} ms by sim-min-interval-ms)` : ''} · ${
+        cfg.maxContexts ? `stop after ${cfg.maxContexts}` : `stop after ${maxRunMinutes} min`
       }`,
       details: { ...cfg, api: undefined },
     });
@@ -107,7 +112,7 @@ export class SimulationRunner {
       flagKeys,
       eventKeys,
       contextKinds: cfg.contextKinds.map((k) => k.kind),
-      intervalMs: cfg.intervalMs,
+      intervalMs,
       maxContexts: cfg.maxContexts,
     });
     let outcome: RunOutcome = 'stopped';
@@ -115,10 +120,10 @@ export class SimulationRunner {
 
     let client: LDClient | null = null;
     let endMessage = 'Run stopped';
-    const deadline = cfg.maxContexts === null ? stats.startedAt + DEFAULT_MAX_RUN_MINUTES * 60_000 : null;
+    const deadline = cfg.maxContexts === null ? stats.startedAt + maxRunMinutes * 60_000 : null;
     // Never wait past the deadline, even with a long interval.
     const pause = () =>
-      this.sleep(deadline === null ? cfg.intervalMs : Math.min(cfg.intervalMs, Math.max(0, deadline - Date.now())));
+      this.sleep(deadline === null ? intervalMs : Math.min(intervalMs, Math.max(0, deadline - Date.now())));
     let endLevel: 'info' | 'error' = 'info';
 
     try {
@@ -143,7 +148,7 @@ export class SimulationRunner {
       let first = true;
       while (!this.stopRequested) {
         if (deadline !== null && Date.now() >= deadline) {
-          endMessage = `Run stopped after ${DEFAULT_MAX_RUN_MINUTES} minutes (no "stop after" count set)`;
+          endMessage = `Run stopped after ${maxRunMinutes} minutes (no "stop after" count set)`;
           outcome = 'time-limit';
           break;
         }

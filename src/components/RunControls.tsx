@@ -1,4 +1,4 @@
-import { DEFAULT_MAX_RUN_MINUTES } from '../sim/engine';
+import { useFlag } from '../flags';
 import type { RunStatus } from '../types';
 import { NumberField } from './NumberField';
 
@@ -23,6 +23,8 @@ const STATUS_LABEL: Record<RunStatus, string> = {
 
 export function RunControls(p: Props) {
   const busy = p.status !== 'idle';
+  const maxRunMinutes = useFlag('sim-max-run-minutes');
+  const minIntervalMs = useFlag('sim-min-interval-ms');
   return (
     <section className="card">
       <div className="card-head">
@@ -46,7 +48,7 @@ export function RunControls(p: Props) {
             min={1}
             step={1}
             allowEmpty
-            placeholder={`empty = ${DEFAULT_MAX_RUN_MINUTES} min limit`}
+            placeholder={`empty = ${maxRunMinutes} min limit`}
             disabled={busy}
             value={p.maxContexts}
             onChange={p.onMaxContexts}
@@ -66,8 +68,14 @@ export function RunControls(p: Props) {
       </div>
       <p className="hint">
         Visitors run one at a time: the next starts this long after the previous one's events are flushed.
-        {p.maxContexts === null && ` With no "stop after" count, the run stops on its own after ${DEFAULT_MAX_RUN_MINUTES} minutes.`}
+        {p.maxContexts === null && ` With no "stop after" count, the run stops on its own after ${maxRunMinutes} minutes.`}
       </p>
+      {minIntervalMs > p.intervalMs && (
+        <p className="hint warn-text">
+          Runs currently wait at least {minIntervalMs} ms between visitors (a limit set in LaunchDarkly), so this run
+          will use {minIntervalMs} ms.
+        </p>
+      )}
       {p.statusMessage && <p className="error-text">{p.statusMessage}</p>}
       {!busy && p.errors.length > 0 && (
         <ul className="errors">

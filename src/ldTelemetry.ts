@@ -32,6 +32,11 @@ export function createLdTelemetry(client: LDClient): Telemetry {
       LDObserve.recordLog(message, level, { 'log.source': 'simulation-sdk' });
     },
 
+    reportError(error, where) {
+      const err = error instanceof Error ? error : new Error(String(error));
+      LDObserve.recordError(err, `Caught in ${where}`, { 'error.caught_in': where });
+    },
+
     startRun(run: RunInfo): RunTelemetry {
       runsThisSession++;
       const runId = uid();

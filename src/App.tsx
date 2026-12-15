@@ -4,9 +4,11 @@ import { ApiSection } from './components/ApiSection';
 import { ContextKindsEditor } from './components/ContextKindsEditor';
 import { EventLog } from './components/EventLog';
 import { FlagsSection } from './components/FlagsSection';
+import { RunSummary } from './components/RunSummary';
 import { RunControls } from './components/RunControls';
 import { SavedConfigsBar } from './components/SavedConfigsBar';
 import { StatsPanel } from './components/StatsPanel';
+import { useFlag } from './flags';
 import { useLdCatalog } from './hooks/useLdCatalog';
 import { usePersistentState } from './hooks/usePersistentState';
 import { useTheme } from './hooks/useTheme';
@@ -18,9 +20,12 @@ import {
   normalizeSaved,
   STORAGE_KEYS,
 } from './storage';
-import type { RunStats, RunStatus, SimConfig } from './types';
+import type { ApiSettings, RunStats, RunStatus, SimConfig } from './types';
 import { uid } from './uid';
 import { validateConfig } from './validation';
+
+/** What the catalog sees while the kill-rest-api flag is on: no token, so no API calls. */
+const NO_API: ApiSettings = { token: null, projectKey: '', environmentKey: '' };
 
 export default function App() {
   const [draft, setDraft] = usePersistentState(STORAGE_KEYS.draft, normalizeConfig);
@@ -30,7 +35,8 @@ export default function App() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [stats, setStats] = useState<RunStats | null>(null);
   const runnerRef = useRef<SimulationRunner | null>(null);
-  const catalog = useLdCatalog(draft.api);
+  const apiKilled = useFlag('kill-rest-api');
+  const catalog = useLdCatalog(apiKilled ? NO_API : draft.api);
   const { theme, toggle: toggleTheme } = useTheme();
 
   // Stop the run when the page goes away (refresh, close, navigating off) or App unmounts. The
@@ -166,6 +172,7 @@ export default function App() {
               clientSideId={draft.clientSideId}
               onChange={(api) => patch({ api })}
               onClientSideId={(clientSideId) => patch({ clientSideId })}
+              apiDisabled={apiKilled}
             />
             <ContextKindsEditor kinds={draft.contextKinds} onChange={(contextKinds) => patch({ contextKinds })} />
           </fieldset>
@@ -183,6 +190,7 @@ export default function App() {
               onStop={() => runnerRef.current?.stop()}
             />
             <StatsPanel stats={stats} flags={draft.flags} running={running} />
+            {stats && !running && stats.endedAt !== null && <RunSummary stats={stats} />}
             <EventLog />
           </div>
         </div>

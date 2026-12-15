@@ -62,8 +62,9 @@ Findings from running real simulations with the baseline install:
   simulation that fails to initialize) are never reported: the app shows them in its own UI and
   moves on. Step 2 reports those explicitly.
 - **Rage clicks** are detected when a session is processed (5 or more clicks within 8 px in 2 s
-  by default). Synthetic clicks were deduplicated (7 dispatched, 1 recorded), so this needs a real
-  person clicking to check.
+  by default), from the replay's own events, not from click spans. Seven synthetic clicks made only
+  one `click` span, but the session was still flagged `has_rage_clicks=true`. Search
+  `has_rage_clicks=true` to find frustrated users.
 - **Ingest:** no sampling, rate limit, filter or quota applied; 30-day retention for traces.
   Telemetry is batched every 30 s, and the browser drops spans past 2,048 queued per batch.
 - **First data on a brand-new project** was rejected for a few minutes (`initializeSession` →
@@ -118,3 +119,26 @@ this went wrong?" is answered in the same place as the replay, with no second ve
   batch, well under the browser's 2,048-span queue.
 - Simulating against the app's own LD environment hides that run's SDK requests from the in-app
   event log (they match the app's own client-side ID). Other projects aren't affected.
+
+### Step 2 verified on the live site (Production, version `2f87377`)
+
+Test runs on the deployed GitHub Pages site against the real `pay-wall` experiment (3 context
+kinds, 5 event keys, 250 ms interval):
+
+| Check | Result |
+|---|---|
+| Run traces | 4 `simulation.run` traces: 3 stopped runs (53, 10 and 23 visitors) and 1 failed run (flag `pay-wallsdsd` not found, span status Error) |
+| Visitor spans | Exactly 53, 23 and 10 `simulation.visitor` spans in the matching traces, so none dropped. Median visitor 150 ms, slowest 290 ms |
+| Failed run → error group | 1 error group, linked to the session, version `2f87377`, Production |
+| Conversion metric | `simulation.conversions` split by variation (0/1/2) and event key, e.g. `account_created`: 5 / 11 / 10. An experiment-style readout from observability data alone |
+| Track events | 4 `simulation-run-started` and 4 `simulation-run-ended` |
+| Session properties | The session is found with `simulation_flags=*pay-wall*`; `simulation_runs`, `simulation_last_run_id` present |
+
+**Findings from the live test:**
+- **Production stack traces are minified.** The error group's top frame is `Vc.run` in
+  `assets/index-B0QlDuxo.js:9:206896`, compared with `SimulationRunner.run` in `engine.ts:174` in dev.
+  Uploading source maps (Step 5) is what makes Production errors readable.
+- **A page refresh doesn't start a new session.** The tab reloaded onto the new build, and all
+  new spans carry `2f87377`. But the session continued (it resumes within 15 minutes), and its
+  metadata still shows the version and privacy setting from when it began (`61fffce`, `strict`).
+  To demo a setting change cleanly, open a new tab: each tab is its own session.

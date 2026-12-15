@@ -60,10 +60,12 @@ export interface Telemetry {
   startRun(run: RunInfo): RunTelemetry;
   /** Errors and warnings logged by the simulation's SDK clients. */
   sdkLog(level: 'error' | 'warn', message: string): void;
+  /** An error the app caught and handled (e.g. by a React error boundary), so it still gets reported. */
+  reportError(error: unknown, where: string): void;
 }
 
 const noopRun: RunTelemetry = { visitor() {}, identifyFailed() {}, end() {} };
-const noop: Telemetry = { startRun: () => noopRun, sdkLog() {} };
+const noop: Telemetry = { startRun: () => noopRun, sdkLog() {}, reportError() {} };
 
 let current: Telemetry = noop;
 

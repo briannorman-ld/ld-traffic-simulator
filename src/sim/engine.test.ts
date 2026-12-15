@@ -1,7 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultConfig, defaultFlag } from '../storage';
 import type { RunStats, RunStatus, SimConfig } from '../types';
+import { resetFlags, setFlagValues } from '../flags';
 import { setTelemetry, type RunEnd, type VisitorInfo } from '../telemetry';
+import { logStore } from './logStore';
 import { SimulationRunner } from './engine';
 
 const sdk = vi.hoisted(() => ({
@@ -173,6 +175,7 @@ describe('SimulationRunner telemetry', () => {
         return { visitor: (v) => calls.visitors.push(v), identifyFailed: () => {}, end: (e) => calls.ends.push(e) };
       },
       sdkLog: () => {},
+      reportError: () => {},
     });
     return calls;
   };
@@ -204,3 +207,37 @@ describe('SimulationRunner telemetry', () => {
     expect(calls.ends).toEqual([expect.objectContaining({ outcome: 'stopped', contexts: 1 })]);
   });
 });
+
+describe('SimulationRunner guardrail flags', () => {
+  afterEach(resetFlags);
+  const runStarted = () => logStore.getSnapshot().entries.find((e) => e.title === 'Run started')?.summary;
+
+  it('raises the interval to the sim-min-interval-ms floor', async () => {
+    const runs: { intervalMs: number }[] = [];
+    setTelemetry({
+      startRun: (run) => (runs.push(run), { visitor() {}, identifyFailed() {}, end() {} }),
+      sdkLog() {},
+      reportError() {},
+    });
+    setFlagValues({ 'sim-min-interval-ms': 250 });
+    await new SimulationRunner(config({ maxContexts: 1, intervalMs: 0 }), { onStatus: () => {}, onStats: () => {} }).run();
+    expect(runs[0].intervalMs).toBe(250);
+    expect(runStarted()).toContain('every 250 ms (raised from 0 ms by sim-min-interval-ms)');
+  });
+
+  it('keeps an interval already above the floor', async () => {
+    setFlagValues({ 'sim-min-interval-ms': 100 });
+    await new SimulationRunner(config({ maxContexts: 1, intervalMs: 500 }), { onStatus: () => {}, onStats: () => {} }).run();
+    expect(runStarted()).toContain('every 500 ms ·');
+  });
+
+  it('uses sim-max-run-minutes as the limit for runs with no "stop after" count', async () => {
+    setFlagValues({ 'sim-max-run-minutes': 10 });
+    const { runner, done } = start(config({ maxContexts: null, intervalMs: 60_000 }));
+    await settle();
+    runner.stop();
+    await done;
+    expect(runStarted()).toContain('stop after 10 min');
+  });
+});
+
