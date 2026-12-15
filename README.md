@@ -42,6 +42,14 @@ For each visitor, one at a time, using the official browser SDK (`@launchdarkly/
   against someone copying localStorage, not against a malicious script running on the page.
   Clearing site data deletes the key, so you'd re-enter the token. The `Authorization` header is
   redacted in the event log. A read-only token is enough.
+- **Observability of this app**: the simulator reports its own traces, errors, logs, web vitals
+  and session replays to the `traffic-simulator` LaunchDarkly project, through a separate SDK client
+  with the `@launchdarkly/observability` and `@launchdarkly/session-replay` plugins
+  ([src/observability.ts](src/observability.ts)). It never goes to the project you simulate against.
+  `npm run dev` reports to that project's Test environment (`.env.development`), builds to Production
+  (`.env.production`), and an empty `VITE_LD_CLIENT_SIDE_ID` turns it off. Replay uses strict privacy
+  (all inputs and text masked). Network spans keep timing and status but no headers or bodies, so the
+  API token isn't sent. These requests don't show in the event log.
 - **Event log**: every request the SDK makes (evaluations with the decoded context, event
   batches, diagnostics) and every REST API call, plus one summary row per visitor. Kept in memory
   only, last 1,000 entries.

@@ -6,4 +6,8 @@ export default defineConfig({
   // Relative asset URLs so the build works at any path, e.g. GitHub Pages' /<repo>/.
   base: './',
   plugins: [react()],
+  define: {
+    // Reported as the service version in LaunchDarkly observability. GitHub Actions sets GITHUB_SHA.
+    __APP_VERSION__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? 'dev'),
+  },
 })

@@ -68,6 +68,12 @@ function summarizeEvaluation(body: unknown, flagKeys: string[]): string | undefi
 
 let installed = false;
 let currentFlagKeys: string[] = [];
+const excluded: ((url: URL) => boolean)[] = [];
+
+/** Requests matching this go straight through, unlogged (e.g. the app's own telemetry). */
+export function excludeFromNetworkLog(matches: (url: URL) => boolean) {
+  excluded.push(matches);
+}
 
 /** Lets evaluation log rows summarize the flags being simulated. */
 export function setLoggedFlagKeys(keys: string[]) {
@@ -84,6 +90,7 @@ export function installNetworkLog() {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const url = new URL(href, window.location.href);
+    if (excluded.some((matches) => matches(url))) return original(input, init);
     const category = categorize(url);
     const started = Date.now();
     const requestBody =
