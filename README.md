@@ -56,6 +56,16 @@ For each visitor, one at a time, using the official browser SDK (`@launchdarkly/
   run logs, an error group when a run fails, `simulation.*` metrics and `simulation-run-*` track
   events ([src/ldTelemetry.ts](src/ldTelemetry.ts)). The plugin never records the SDK traffic
   itself. [docs/observability-notes.md](docs/observability-notes.md) explains what each piece adds.
+- **Flags on this app** ([src/flags.ts](src/flags.ts)), in the same `traffic-simulator` project:
+  kill switches for session replay (`kill-session-replay`) and the REST API (`kill-rest-api`),
+  run guardrails (`sim-min-interval-ms`, `sim-max-run-minutes`), and a release flag for the
+  end-of-run summary card (`run-summary-card`: `off`, `on`, or a deliberately broken `buggy` build
+  for guarded-rollout demos). Changes apply to open tabs without a reload. When LD can't be reached
+  the app uses the off values, which match its behavior before the flags.
+- **Demo traffic**: `npm run traffic -- --users 40` opens that many fresh headless browsers on the
+  hosted app, each a new anonymous user that runs one short simulation (against the Test
+  environment by default; `--client-side-id` to change it). Use it to feed a guarded rollout or a
+  flag's Monitoring tab. Run `npx playwright install chromium-headless-shell` once first.
 - **Event log**: every request the SDK makes (evaluations with the decoded context, event
   batches, diagnostics) and every REST API call, plus one summary row per visitor. Kept in memory
   only, last 1,000 entries.

@@ -142,3 +142,78 @@ kinds, 5 event keys, 250 ms interval):
   new spans carry `2f87377`. But the session continued (it resumes within 15 minutes), and its
   metadata still shows the version and privacy setting from when it began (`61fffce`, `strict`).
   To demo a setting change cleanly, open a new tab: each tab is its own session.
+
+## Step 3: Feature flags on the app itself (kill switches, guardrails, a guarded release)
+
+The app's own LD client (the one that carries the observability plugins) now evaluates five flags
+in the `traffic-simulator` project. It streams, so a change in LD reaches open tabs in about a
+second, with no reload.
+
+| Flag | Type | What it does | What it adds |
+|---|---|---|---|
+| `kill-session-replay` | Kill switch | Stops replay recording in open tabs and restarts it when turned back off | Turn off recording during an incident or privacy concern, without a deploy |
+| `kill-rest-api` | Kill switch | Hides the REST API token field and pickers; flags and events are entered by hand | Turn off a dependency (here the LD REST API) if it misbehaves, without a deploy |
+| `sim-min-interval-ms` | Guardrail | Floor on the time between visitors (0 / 100 / 250 / 500 / 1000 ms) | Cap how hard the app can drive a target environment |
+| `sim-max-run-minutes` | Guardrail | Run time limit (30 / 10 / 60 / 120 min); was hard-coded at 30 | Change an operational limit live |
+| `run-summary-card` | Release | `off` / `on` / `buggy` end-of-run summary card | A real release to roll out, with a deliberately bad build to show a rollback |
+
+**What flags add to observability:**
+- **Every evaluation is recorded.** The plugin adds a `feature_flag` event per evaluation to the
+  session (key, value, context), with no extra code. A session shows which variation that user
+  was served when a bug happened.
+- **Guarded rollouts measure the release on real users.** A rollout serves the new variation to a
+  share of users and compares their error rate with the rest. If it regresses, LD rolls the flag
+  back by itself. The built-in "User error rate" metric needs nothing from the app beyond the
+  error data the plugin already sends with each user's context key.
+- **A rollback in LD reaches users at once.** With streaming, open tabs switch variation within a
+  second, and the card recovers without a reload.
+
+### Verified in dev (Test environment)
+
+| Check | Result |
+|---|---|
+| Live updates | All five flags changed in open tabs without a reload |
+| `kill-rest-api` | Token field and pickers replaced by the "turned off" notice |
+| `sim-min-interval-ms` = 1000 | "Runs currently wait at least 1000 ms" hint; the run log shows the raised interval |
+| `kill-session-replay` | Recording stopped, then resumed in the same session when turned back off |
+| `run-summary-card` | `buggy` shows the fallback text, `on` shows the card, and switching `buggy` → `on` recovers the card live |
+| Error data | Error group "Cannot read properties of undefined (reading 'filter')", tagged `error.caught_in: RunSummary`, with the user's context key |
+| Flag evaluations | Recorded for all three values of `run-summary-card` |
+
+**Findings:**
+- **An error boundary has to wrap the code that throws.** The first build called the broken code
+  in the same component that returned the boundary, so the whole app went blank. The card now
+  renders as a child of the boundary. The failure stays inside the card and is still reported.
+- **The boundary needs a reset.** Without one, the card stayed broken after the flag rolled back.
+  It's keyed by variation and run, so a rollback brings the card back.
+- **An error isn't linked to the flag by trace.** LD's `feature_flag.key=…` filter on errors only
+  matches errors in the same trace as the flag evaluation, and the plugin records each error in a
+  trace of its own. The link that works is by user: the error carries the context key, which is
+  what the guarded rollout's error-rate metric uses.
+
+### Guarded rollout verified on the live site (Production, version `1b5a952`)
+
+Rollout of `buggy` against `off` on the default rule, by `user`, in stages of 25% then 50%
+(30 min each), monitored on "User error rate (LaunchDarkly)" with auto-rollback. Traffic came
+from `npm run traffic` (`scripts/traffic.mjs`): headless browsers with empty storage, each a new
+anonymous user, each running one 5-visitor simulation so the card renders.
+
+| Check | Result |
+|---|---|
+| Split | First 40 users: exactly 10 `buggy` (fallback shown) and 30 `off` (no card) |
+| Errors | 10 occurrences in 10 sessions, Production, version `1b5a952`: one per `buggy` user, none from `off` users |
+| Verdict | Metric `regressed`, status `reverted_regression_detected` |
+| Time to rollback | 7 min 10 s after the rollout started, still in stage 1 (25%). Nobody touched the flag |
+| After rollback | Every new user is served `off`. In a second batch, the 2 users who loaded just before the rollback still got `buggy`; all 13 after it got `off` |
+
+**What this adds:** a bad release was caught and undone in about 7 minutes, seen by a quarter of
+users, with no person watching. It used only the error data the observability plugin already
+sends: no custom metric, no alert, and no code beyond the error boundary. The same flag's Monitoring
+tab, error group and session replays show which users were hit and what they saw.
+
+**Limits:**
+- Guarded stages top out at 50%; the rollout completes after the last stage passes.
+- The verdict needs both arms to have users. With the built-in error metric, an arm with no
+  errors at all (here `off`) is fine.
+- Users who already loaded the bad variation keep it until their tab gets the change (with
+  streaming, about a second) or, without streaming, until a reload.
