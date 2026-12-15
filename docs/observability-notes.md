@@ -217,3 +217,97 @@ tab, error group and session replays show which users were hit and what they saw
   errors at all (here `off`) is fine.
 - Users who already loaded the bad variation keep it until their tab gets the change (with
   streaming, about a second) or, without streaming, until a reload.
+
+## Step 4: Using the data in LaunchDarkly (dashboard, alerts, funnel, error workflow, Vega)
+
+Steps 0–3 put data into LD. This step sets up what a team would look at and be paged by. All of
+it lives in the `traffic-simulator` project; nothing here changes the app.
+
+### Dashboard: "Traffic simulator: app health"
+
+An environment picker at the top (default Production) feeds every chart.
+
+| Group | Panels | What it answers |
+|---|---|---|
+| Headline | Simulation runs, Failed runs, Simulated visitors, App errors | Is the app healthy and being used? |
+| Simulation runs | Runs per hour by outcome; time per visitor (P50/P95); SDK identify time (P50/P95); conversions by flag, event and variation | Is the core job working, and how fast? |
+| Releases and errors | Errors per hour by release; a note on the guarded rollout; top errors with users hit and where they were caught | Did a deploy or a flag change break something? |
+| User journey and experience | Funnel: opened the app → started a run → finished a run; web vitals P75 (LCP, INP); sessions and sessions with rage clicks | Do people get value, and is the page fast? |
+
+LD also generated a "User Insights" dashboard on its own (active users, top pages, web vitals,
+errors by browser). The custom one adds what only this app knows: runs, outcomes, visitor
+latency and conversions from the Step 2 metrics.
+
+### Alerts (all Production, email, with Vega investigation)
+
+| Alert | Fires when | Built on |
+|---|---|---|
+| App errors in Production | Any new occurrence of an open error group in 5 min | Automatic error capture (Step 0) |
+| Failed simulation runs | `simulation.runs` with `outcome=failed` above 0 in 15 min | Custom metric (Step 2) |
+| Slow simulated visitors (P95) | P95 of `simulation.visitor.duration` above 1 s (warn at 500 ms; normal is about 250 ms) | Custom histogram (Step 2) |
+| Frustrated session (rage clicks) | Each session with rage clicks | Session replay (Step 0) |
+
+Each firing emails the maintainer and starts a **Vega** investigation, read-only, with access to
+the GitHub repo so it can line a firing up with recent commits. It posts its diagnosis to the
+same email.
+
+### Funnel
+
+Opened the app (`$ld:telemetry:session:init`, sent by the SDK) → started a run
+(`simulation-run-started`) → finished a run (`simulation-run-ended`). Grouped per session: in
+Production, 57 sessions opened the app, 46 started a run, and all 46 finished. The first step needed
+no code; the other two are the track events from Step 2.
+
+### Error workflow
+
+Error groups have a state, and Errors alerts count only open groups:
+
+| Group | State | Why |
+|---|---|---|
+| `buggy` summary card TypeError | Resolved | Fixed by the rollback. If someone serves `buggy` again, the group reopens and the errors alert fires: a regression signal for free |
+| Flag "pay-wallsdsd" not found (Production) | Ignored | A user typo, expected input. The Failed simulation runs alert still covers it |
+| Phase 1 and 2 synthetic test errors (Test) | Resolved | Test noise |
+
+**Findings:**
+- **There are no page-view events.** The plugin records clicks and track events for this
+  single-page app, but no `page_view`, so the funnel starts at the SDK's session-start event.
+- **Per-user funnels don't link here.** Grouped by user context key, only 1 of 57 users reached
+  step 2, though LD holds 55 run-started events; the cause isn't pinned down. Per session works, and
+  with one session per visit it answers the same question.
+- **Dashboard tags are off for this account** (a feature flag on LD's side), so the dashboard has none.
+- **Runs started before observability loads aren't reported.** The plugin loads in its own chunk
+  (about 760 KB) after the page. Until it's ready, the app's telemetry is a placeholder that does
+  nothing, so a run started in the first second or so sends no trace, metric, log or error: only
+  console output the plugin captures once it loads. The traffic script clicked Start at once, which
+  is why LD counted 47 completed runs where the script finished about 55, and why the first alert
+  test sent nothing. The script now waits for the plugin's first request before it starts a run.
+  The app itself still has the gap for anyone who starts a run that quickly.
+
+### Alerts verified on the live site (Production, version `d077325`)
+
+One scripted user on the hosted app ran a simulation against a flag key that doesn't exist.
+
+| Step | Time (UTC) | Result |
+|---|---|---|
+| Run fails, error recorded | 19:38:35 | Error group created; `simulation.runs` `outcome=failed` = 1 |
+| App errors in Production | 19:41:05 | Fired (about 2.5 min after the error) and emailed |
+| Failed simulation runs | 19:42:05 | Fired and emailed |
+| Vega investigations | 19:41:44 and 19:42:51 | Both completed within a minute of their alert |
+
+**What Vega found without being told:** the flag never existed (no audit-log change for it), the
+session was headless with no activity, and the same error ran on a dev build 36 s earlier, so it
+called the firing a scripted test of the alert pipeline. It tied it to the earlier `pay-wallsdsd`
+typo, noted that the minified Production frame can't be read without source maps, and suggested
+two changes: keep user-input errors out of the errors alert, and report a bad flag key as its own
+run outcome, alerting on the failure rate rather than "above 0".
+
+**Changed after the test:** the errors alert now leaves out `*was not found in this environment*`.
+Each mistyped key makes a new error group (the key is in the message), so ignoring one group
+didn't silence the next. Failed simulation runs still covers bad keys.
+
+**Limits:**
+- **Alerts take a few minutes.** About 2.5–3.5 min from the event to the firing: export (up to
+  30 s), ingestion, then the alert's own evaluation schedule.
+- **Vega can't read the repo yet.** Both investigations said the repository wasn't available in
+  their workspace, so they worked from stack frames and telemetry only. Connecting GitHub to LD would
+  let them read the code and line firings up with commits.
